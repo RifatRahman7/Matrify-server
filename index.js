@@ -30,10 +30,10 @@ run().catch(console.dir);
 
 
 app.get('/', (req, res) => {
-    res.send('Marketplace server is working perfectly!');
+    res.send('Matrify server is working perfectly!');
 });
 
 
 app.listen(port, () => {
-    console.log(`Marketplace server is running on port ${port}`);
+    console.log(`Matrify server is running on port ${port}`);
 });
