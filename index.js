@@ -18,13 +18,44 @@ const client = new MongoClient(uri, {
         deprecationErrors: true,
     }
 });
+
+
+
 async function run() {
+
+
     try {
+
+        const biodataCollection = client.db("matrify").collection("biodata");
+
+        app.get('/biodatas', async (req, res) => {
+            const { minAge, maxAge, type, division } = req.query;
+            const query = {};
+
+            if (minAge && maxAge) {
+                query.age = { $gte: parseInt(minAge), $lte: parseInt(maxAge) };
+            }
+
+            if (type) {
+                query.biodataType = type;
+            }
+
+            if (division) {
+                query.permanentDivision = division;
+            }
+
+            const biodatas = await biodataCollection.find(query).limit(20).toArray();
+            res.send(biodatas);
+        });
+
+
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You are successfully connected to MongoDB!");
     } finally {
         //await client.close();
     }
+
+
 }
 run().catch(console.dir);
 
