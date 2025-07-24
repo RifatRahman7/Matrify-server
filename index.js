@@ -18,14 +18,9 @@ const client = new MongoClient(uri, {
         deprecationErrors: true,
     }
 });
-
-
-
 async function run() {
-
-
     try {
-
+        // Get biodata collection from MongoDB
         const biodataCollection = client.db("matrify").collection("biodata");
 
         app.get('/biodatas', async (req, res) => {
@@ -48,6 +43,34 @@ async function run() {
             res.send(biodatas);
         });
 
+        const usersCollection = client.db("matrify").collection("users");
+
+        // Create or update user on registration/login
+        app.post('/users', async (req, res) => {
+            const { name, email, photoURL } = req.body;
+            if (!email) return res.status(400).send({ message: "Email is required" });
+
+            const existing = await usersCollection.findOne({ email });
+            if (existing) {
+                await usersCollection.updateOne(
+                    { email },
+                    { $set: { name, photoURL } }
+                );
+                return res.send({ message: "User updated", user: { ...existing, name, photoURL } });
+            } else {
+                // Create new user with role:user
+                const newUser = { name, email, photoURL, role: "user" };
+                await usersCollection.insertOne(newUser);
+                return res.send({ message: "User created", user: newUser });
+            }
+        });
+
+        app.get('/users/:email', async (req, res) => {
+            const email = req.params.email;
+            const user = await usersCollection.findOne({ email });
+            if (!user) return res.status(404).send({ message: "User not found" });
+            res.send(user);
+        });
 
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You are successfully connected to MongoDB!");
