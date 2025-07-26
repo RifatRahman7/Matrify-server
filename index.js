@@ -98,6 +98,28 @@ async function run() {
             }
         });
 
+
+        // Manage user roles
+        // Get all users
+        app.get('/users', async (req, res) => {
+            const users = await usersCollection.find().toArray();
+            res.send(users);
+        });
+
+        // Make admin
+        app.patch('/users/admin/:email', async (req, res) => {
+            const email = req.params.email;
+            await usersCollection.updateOne({ email }, { $set: { role: "admin" } });
+            res.send({ message: "User promoted to admin" });
+        });
+
+        // Make premium
+        // app.patch('/users/premium/:email', async (req, res) => {
+        //     const email = req.params.email;
+        //     await usersCollection.updateOne({ email }, { $set: { isPremium: true } });
+        //     res.send({ message: "User promoted to premium" });
+        // });
+
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You are successfully connected to MongoDB!");
     } finally {
