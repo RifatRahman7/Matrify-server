@@ -20,27 +20,26 @@ const client = new MongoClient(uri, {
 });
 async function run() {
     try {
-        // Get biodata collection from MongoDB
         const biodataCollection = client.db("matrify").collection("biodata");
 
-        app.get('/biodatas', async (req, res) => {
-            const { minAge, maxAge, type, division } = req.query;
-            const query = {};
+        app.get('/biodata', async (req, res) => {
+            try {
+                const { minAge, maxAge, type, division } = req.query;
+                const filter = {};
 
-            if (minAge && maxAge) {
-                query.age = { $gte: parseInt(minAge), $lte: parseInt(maxAge) };
+                if (type) filter.biodataType = type;
+                if (division) filter.permanentDivision = division;
+                if (minAge || maxAge) {
+                    filter.age = {};
+                    if (minAge) filter.age.$gte = Number(minAge);
+                    if (maxAge) filter.age.$lte = Number(maxAge);
+                }
+
+                const biodatas = await biodataCollection.find(filter).toArray();
+                res.send(biodatas);
+            } catch (err) {
+                res.status(500).send({ message: "Failed to fetch biodatas" });
             }
-
-            if (type) {
-                query.biodataType = type;
-            }
-
-            if (division) {
-                query.permanentDivision = division;
-            }
-
-            const biodatas = await biodataCollection.find(query).limit(20).toArray();
-            res.send(biodatas);
         });
 
         const usersCollection = client.db("matrify").collection("users");
@@ -70,6 +69,33 @@ async function run() {
             const user = await usersCollection.findOne({ email });
             if (!user) return res.status(404).send({ message: "User not found" });
             res.send(user);
+        });
+
+        // POST /biodatas - Create or update a biodata
+        app.post('/biodatas', async (req, res) => {
+            const data = req.body;
+            if (!data.contactEmail) {
+                return res.status(400).send({ message: "Contact email is required" });
+            }
+
+            // Check if biodata already exists for this email
+            const existing = await biodataCollection.findOne({ contactEmail: data.contactEmail });
+
+            if (existing) {
+                // Update existing biodata
+                await biodataCollection.updateOne(
+                    { contactEmail: data.contactEmail },
+                    { $set: data }
+                );
+                return res.send({ message: "Biodata updated successfully" });
+            } else {
+                // Find the last biodataId
+                const last = await biodataCollection.find().sort({ biodataId: -1 }).limit(1).toArray();
+                const newId = last.length > 0 ? last[0].biodataId + 1 : 1;
+                data.biodataId = newId;
+                await biodataCollection.insertOne(data);
+                return res.send({ message: "Biodata created successfully", biodataId: newId });
+            }
         });
 
         await client.db("admin").command({ ping: 1 });
