@@ -21,8 +21,8 @@ const client = new MongoClient(uri, {
 async function run() {
     try {
         const biodataCollection = client.db("matrify").collection("biodata");
-
-        app.get('/biodata', async (req, res) => {
+        const usersCollection = client.db("matrify").collection("users");
+        app.get('/biodatas', async (req, res) => {
             try {
                 const { minAge, maxAge, type, division } = req.query;
                 const filter = {};
@@ -33,17 +33,18 @@ async function run() {
                     filter.age = {};
                     if (minAge) filter.age.$gte = Number(minAge);
                     if (maxAge) filter.age.$lte = Number(maxAge);
+                    // Remove filter.age if both minAge and maxAge are empty
+                    if (Object.keys(filter.age).length === 0) delete filter.age;
                 }
 
                 const biodatas = await biodataCollection.find(filter).toArray();
                 res.send(biodatas);
+                console.log(biodatas.length, "biodatas found with filters:", filter);
             } catch (err) {
+                console.error("Failed to fetch biodatas", err);
                 res.status(500).send({ message: "Failed to fetch biodatas" });
             }
         });
-
-        const usersCollection = client.db("matrify").collection("users");
-
         // Create or update user on registration/login
         app.post('/users', async (req, res) => {
             const { name, email, photoURL } = req.body;
@@ -119,6 +120,28 @@ async function run() {
         //     await usersCollection.updateOne({ email }, { $set: { isPremium: true } });
         //     res.send({ message: "User promoted to premium" });
         // });
+
+        // Get all biodatas for admin
+        app.get('/biodatas/:biodataId', async (req, res) => {
+            const biodataId = Number(req.params.biodataId);
+            const biodata = await biodataCollection.findOne({ biodataId });
+            if (!biodata) return res.status(404).send({ message: "Biodata not found" });
+            res.send(biodata);
+        });
+
+        // Get a user's biodata by email
+        app.get('/biodatas/email/:email', async (req, res) => {
+            try {
+                const email = req.params.email;
+                const biodata = await biodataCollection.findOne({ contactEmail: email });
+                if (!biodata) {
+                    return res.status(404).send({ message: "No biodata found" });
+                }
+                res.send(biodata);
+            } catch (err) {
+                res.status(500).send({ message: "Failed to fetch biodata" });
+            }
+        });
 
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You are successfully connected to MongoDB!");
