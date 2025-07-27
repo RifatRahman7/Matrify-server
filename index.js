@@ -10,7 +10,7 @@ app.use(express.json());
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.gle9ffl.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 //console.log(process.env.DB_USER, process.env.DB_PASS);
-
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const client = new MongoClient(uri, {
     serverApi: {
         version: ServerApiVersion.v1,
@@ -20,8 +20,19 @@ const client = new MongoClient(uri, {
 });
 async function run() {
     try {
+
         const biodataCollection = client.db("matrify").collection("biodata");
         const usersCollection = client.db("matrify").collection("users");
+
+        app.post("/create-payment-intent", async (req, res) => {
+            const { amount } = req.body;
+            const paymentIntent = await stripe.paymentIntents.create({
+                amount,
+                currency: "usd",
+                payment_method_types: ["card"],
+            });
+            res.send(paymentIntent.client_secret);
+        });
         app.get('/biodatas', async (req, res) => {
             try {
                 const { minAge, maxAge, type, division } = req.query;
@@ -142,6 +153,63 @@ async function run() {
                 res.status(500).send({ message: "Failed to fetch biodata" });
             }
         });
+        // Add to favourites
+        app.post('/favourites', async (req, res) => {
+            const { userEmail, biodataId } = req.body;
+            if (!userEmail || !biodataId) return res.status(400).send({ message: "Missing data" });
+            await client.db("matrify").collection("favourites").updateOne(
+                { userEmail, biodataId },
+                { $set: { userEmail, biodataId } },
+                { upsert: true }
+            );
+            res.send({ message: "Added to favourites" });
+        });
+        // POST /contact-requests
+        app.post('/contact-requests', async (req, res) => {
+            const { biodataId, userEmail, status } = req.body;
+            await client.db("matrify").collection("contactRequests").insertOne({
+                biodataId,
+                userEmail,
+                status: status || "pending",
+            });
+            res.send({ message: "Contact request created" });
+        });
+
+        // Get all contact requests for a user
+        app.get('/contact-requests/:userEmail', async (req, res) => {
+            const userEmail = req.params.userEmail;
+            const requests = await client.db("matrify").collection("contactRequests").find({ userEmail }).toArray();
+            res.send(requests);
+        });
+
+        // Delete a contact request
+        app.delete('/contact-requests/:id', async (req, res) => {
+            const id = req.params.id;
+            await client.db("matrify").collection("contactRequests").deleteOne({ _id: new ObjectId(id) });
+            res.send({ message: "Deleted" });
+        });
+        // Get all favourites for a user
+        app.get('/favourites/:userEmail', async (req, res) => {
+            const userEmail = req.params.userEmail;
+            // Join with biodata info
+            const favs = await client.db("matrify").collection("favourites").find({ userEmail }).toArray();
+            const biodataIds = favs.map(f => f.biodataId);
+            const biodatas = await client.db("matrify").collection("biodata").find({ biodataId: { $in: biodataIds } }).toArray();
+            // Merge info
+            const merged = favs.map(f => ({
+                ...f,
+                ...(biodatas.find(b => b.biodataId === f.biodataId) || {})
+            }));
+            res.send(merged);
+        });
+
+        // Delete a favourite
+        app.delete('/favourites/:userEmail/:biodataId', async (req, res) => {
+            const { userEmail, biodataId } = req.params;
+            await client.db("matrify").collection("favourites").deleteOne({ userEmail, biodataId: Number(biodataId) });
+            res.send({ message: "Deleted" });
+        });
+
 
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You are successfully connected to MongoDB!");
