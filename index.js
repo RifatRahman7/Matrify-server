@@ -276,19 +276,21 @@ async function run() {
         app.get('/admin/stats', async (req, res) => {
             const biodataCollection = client.db("matrify").collection("biodata");
             const contactRequestsCollection = client.db("matrify").collection("contactRequests");
+            const marriages = await client.db("matrify").collection("successStories").countDocuments();
 
             const totalBiodata = await biodataCollection.countDocuments();
             const maleBiodata = await biodataCollection.countDocuments({ biodataType: "Male" });
             const femaleBiodata = await biodataCollection.countDocuments({ biodataType: "Female" });
             const premiumBiodata = await biodataCollection.countDocuments({ isPremium: true });
-            const totalRevenue = await contactRequestsCollection.countDocuments({ status: "approved" }) * 5; // $5 per approved
+            const totalRevenue = await contactRequestsCollection.countDocuments({ status: "approved" }) * 5;
 
             res.send({
                 totalBiodata,
                 maleBiodata,
                 femaleBiodata,
                 premiumBiodata,
-                totalRevenue
+                totalRevenue,
+                marriages
             });
         });
 
