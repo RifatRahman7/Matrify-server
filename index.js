@@ -145,6 +145,29 @@ async function run() {
                 res.status(500).send({ message: "Failed to fetch biodata" });
             }
         });
+        // Approve premium request for a biodata
+        app.patch('/premium-requests/approve/:biodataId', async (req, res) => {
+            const biodataId = Number(req.params.biodataId);
+            const biodataCollection = client.db("matrify").collection("biodata");
+            const usersCollection = client.db("matrify").collection("users");
+
+            // Update biodata
+            const biodata = await biodataCollection.findOneAndUpdate(
+                { biodataId },
+                { $set: { isPremium: true, premiumRequest: false } },
+                { returnDocument: "after" }
+            );
+
+            // Also update user (if found)
+            if (biodata.value && biodata.value.contactEmail) {
+                await usersCollection.updateOne(
+                    { email: biodata.value.contactEmail },
+                    { $set: { isPremium: true } }
+                );
+            }
+
+            res.send({ message: "Biodata and user are now premium" });
+        });
 
         // Add to favourites
         app.post('/favourites', async (req, res) => {
@@ -356,6 +379,32 @@ async function run() {
             const biodataCollection = client.db("matrify").collection("biodata");
             const approved = await biodataCollection.find({ isPremium: true }).toArray();
             res.send(approved);
+        });
+        // Get all users with their biodata info
+        app.get('/users/with-biodata', async (req, res) => {
+            const users = await client.db("matrify").collection("users").find().toArray();
+            const emails = users.map(u => u.email);
+            const biodatas = await client.db("matrify").collection("biodata").find({ contactEmail: { $in: emails } }).toArray();
+            const merged = users.map(u => ({
+                ...u,
+                biodata: biodatas.find(b => b.contactEmail === u.email) || null
+            }));
+            res.send(merged);
+        });
+
+        // Server-side search with biodata info
+        app.get('/users/search-with-biodata/:name', async (req, res) => {
+            const name = req.params.name;
+            const users = await client.db("matrify").collection("users")
+                .find({ name: { $regex: name, $options: "i" } })
+                .toArray();
+            const emails = users.map(u => u.email);
+            const biodatas = await client.db("matrify").collection("biodata").find({ contactEmail: { $in: emails } }).toArray();
+            const merged = users.map(u => ({
+                ...u,
+                biodata: biodatas.find(b => b.contactEmail === u.email) || null
+            }));
+            res.send(merged);
         });
 
 
