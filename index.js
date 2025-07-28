@@ -269,11 +269,24 @@ async function run() {
         app.patch('/premium-requests/approve/:biodataId', async (req, res) => {
             const biodataId = Number(req.params.biodataId);
             const biodataCollection = client.db("matrify").collection("biodata");
-            await biodataCollection.updateOne(
+            const usersCollection = client.db("matrify").collection("users");
+
+            // Update biodata
+            const biodata = await biodataCollection.findOneAndUpdate(
                 { biodataId },
-                { $set: { isPremium: true, premiumRequest: false } }
+                { $set: { isPremium: true, premiumRequest: false } },
+                { returnDocument: "after" }
             );
-            res.send({ message: "Biodata is now premium" });
+
+            // Also update user (if found)
+            if (biodata.value && biodata.value.contactEmail) {
+                await usersCollection.updateOne(
+                    { email: biodata.value.contactEmail },
+                    { $set: { isPremium: true } }
+                );
+            };
+
+            res.send({ message: "Biodata and user are now premium" });
         });
         app.patch('/biodatas/request-premium/:biodataId', async (req, res) => {
             const biodataId = Number(req.params.biodataId);
