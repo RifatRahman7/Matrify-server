@@ -17,6 +17,34 @@ const client = new MongoClient(uri, {
         deprecationErrors: true,
     }
 });
+var admin = require("firebase-admin");
+
+const serviceAccount = require("./Service_Key.json");
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+});
+
+// verifyFirebase
+
+const verifyFirebase = async (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ message: "Unauthorized: No token provided" });
+    }
+
+    const idToken = authHeader.split(" ")[1];
+
+    try {
+        const decodedToken = await admin.auth().verifyIdToken(idToken);
+        req.firebaseUser = decodedToken;
+        next();
+    } catch (error) {
+        return res.status(401).json({ message: "Unauthorized: Invalid token" });
+    }
+};
+
+module.exports = verifyFirebase;
 async function run() {
     try {
 
@@ -76,7 +104,7 @@ async function run() {
             }
         });
 
-        app.get('/users/:email', async (req, res) => {
+        app.get('/users/:email',verifyFirebase, async (req, res) => {
             const email = req.params.email;
             const user = await usersCollection.findOne({ email });
             if (!user) return res.status(404).send({ message: "User not found" });
@@ -125,7 +153,8 @@ async function run() {
         });
 
         // Get all biodatas for admin
-        app.get('/biodatas/:biodataId', async (req, res) => {
+
+        app.get('/biodatas/:biodataId',verifyFirebase, async (req, res) => {
             const biodataId = Number(req.params.biodataId);
             const biodata = await biodataCollection.findOne({ biodataId });
             if (!biodata) return res.status(404).send({ message: "Biodata not found" });
@@ -170,7 +199,7 @@ async function run() {
         });
 
         // Add to favourites
-        app.post('/favourites', async (req, res) => {
+        app.post('/favourites',verifyFirebase, async (req, res) => {
             const { userEmail, biodataId } = req.body;
             if (!userEmail || !biodataId) return res.status(400).send({ message: "Missing data" });
             await client.db("matrify").collection("favourites").updateOne(
