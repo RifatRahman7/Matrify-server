@@ -199,7 +199,7 @@ async function run() {
         });
 
         // Add to favourites
-        app.post('/favourites',verifyFirebase, async (req, res) => {
+        app.post('/favourites', verifyFirebase, async (req, res) => {
             const { userEmail, biodataId } = req.body;
             if (!userEmail || !biodataId) return res.status(400).send({ message: "Missing data" });
             await client.db("matrify").collection("favourites").updateOne(
@@ -436,6 +436,40 @@ async function run() {
                 biodata: biodatas.find(b => b.contactEmail === u.email) || null
             }));
             res.send(merged);
+        });
+        // POST /success-stories
+        app.post('/success-stories', async (req, res) => {
+            const {
+                selfBiodataId,
+                partnerBiodataId,
+                coupleImage,
+                marriageDate,
+                reviewStar,
+                successText,
+                userEmail
+            } = req.body;
+
+            if (!selfBiodataId || !partnerBiodataId || !coupleImage || !marriageDate || !reviewStar || !successText) {
+                return res.status(400).send({ message: "All fields are required" });
+            }
+
+            await client.db("matrify").collection("successStories").insertOne({
+                selfBiodataId: Number(selfBiodataId),
+                partnerBiodataId: Number(partnerBiodataId),
+                coupleImage,
+                marriageDate,
+                reviewStar: Number(reviewStar),
+                successText,
+                userEmail,
+                createdAt: new Date()
+            });
+
+            res.send({ message: "Success story submitted" });
+        });
+        // GET all success stories
+        app.get('/success-stories', async (req, res) => {
+            const stories = await client.db("matrify").collection("successStories").find().toArray();
+            res.send(stories);
         });
 
 
