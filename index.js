@@ -9,7 +9,6 @@ app.use(cors());
 app.use(express.json());
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.gle9ffl.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
-//console.log(process.env.DB_USER, process.env.DB_PASS);
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const client = new MongoClient(uri, {
     serverApi: {
@@ -33,6 +32,7 @@ async function run() {
             });
             res.send(paymentIntent.client_secret);
         });
+
         app.get('/biodatas', async (req, res) => {
             try {
                 const { minAge, maxAge, type, division } = req.query;
@@ -44,7 +44,6 @@ async function run() {
                     filter.age = {};
                     if (minAge) filter.age.$gte = Number(minAge);
                     if (maxAge) filter.age.$lte = Number(maxAge);
-                    // Remove filter.age if both minAge and maxAge are empty
                     if (Object.keys(filter.age).length === 0) delete filter.age;
                 }
 
@@ -56,6 +55,7 @@ async function run() {
                 res.status(500).send({ message: "Failed to fetch biodatas" });
             }
         });
+
         // Create or update user on registration/login
         app.post('/users', async (req, res) => {
             const { name, email, photoURL } = req.body;
@@ -110,7 +110,6 @@ async function run() {
             }
         });
 
-
         // Manage user roles
         // Get all users
         app.get('/users', async (req, res) => {
@@ -124,13 +123,6 @@ async function run() {
             await usersCollection.updateOne({ email }, { $set: { role: "admin" } });
             res.send({ message: "User promoted to admin" });
         });
-
-        // Make premium
-        // app.patch('/users/premium/:email', async (req, res) => {
-        //     const email = req.params.email;
-        //     await usersCollection.updateOne({ email }, { $set: { isPremium: true } });
-        //     res.send({ message: "User promoted to premium" });
-        // });
 
         // Get all biodatas for admin
         app.get('/biodatas/:biodataId', async (req, res) => {
@@ -153,6 +145,7 @@ async function run() {
                 res.status(500).send({ message: "Failed to fetch biodata" });
             }
         });
+
         // Add to favourites
         app.post('/favourites', async (req, res) => {
             const { userEmail, biodataId } = req.body;
@@ -164,6 +157,7 @@ async function run() {
             );
             res.send({ message: "Added to favourites" });
         });
+
         // POST /contact-requests
         app.post('/contact-requests', async (req, res) => {
             const { biodataId, userEmail, status } = req.body;
@@ -179,7 +173,23 @@ async function run() {
         app.get('/contact-requests/:userEmail', async (req, res) => {
             const userEmail = req.params.userEmail;
             const requests = await client.db("matrify").collection("contactRequests").find({ userEmail }).toArray();
-            res.send(requests);
+            const biodataIds = requests.map(r => Number(r.biodataId)); // Make sure it's a number
+
+            // Get all biodata info for these biodataIds
+            const biodatas = await client.db("matrify").collection("biodata").find({ biodataId: { $in: biodataIds } }).toArray();
+
+            // Merge biodata info into each request
+            const merged = requests.map(r => {
+                const biodata = biodatas.find(b => b.biodataId === Number(r.biodataId));
+                return {
+                    ...r,
+                    name: biodata?.name,
+                    mobile: biodata?.mobile,
+                    contactEmail: biodata?.contactEmail,
+                };
+            });
+
+            res.send(merged);
         });
 
         // Delete a contact request
@@ -188,6 +198,7 @@ async function run() {
             await client.db("matrify").collection("contactRequests").deleteOne({ _id: new ObjectId(id) });
             res.send({ message: "Deleted" });
         });
+
         // Get all favourites for a user
         app.get('/favourites/:userEmail', async (req, res) => {
             const userEmail = req.params.userEmail;
@@ -209,6 +220,130 @@ async function run() {
             await client.db("matrify").collection("favourites").deleteOne({ userEmail, biodataId: Number(biodataId) });
             res.send({ message: "Deleted" });
         });
+        // Admin stats endpoint
+        app.get('/admin/stats', async (req, res) => {
+            const biodataCollection = client.db("matrify").collection("biodata");
+            const contactRequestsCollection = client.db("matrify").collection("contactRequests");
+
+            const totalBiodata = await biodataCollection.countDocuments();
+            const maleBiodata = await biodataCollection.countDocuments({ biodataType: "Male" });
+            const femaleBiodata = await biodataCollection.countDocuments({ biodataType: "Female" });
+            const premiumBiodata = await biodataCollection.countDocuments({ isPremium: true });
+            const totalRevenue = await contactRequestsCollection.countDocuments({ status: "approved" }) * 5; // $5 per approved
+
+            res.send({
+                totalBiodata,
+                maleBiodata,
+                femaleBiodata,
+                premiumBiodata,
+                totalRevenue
+            });
+        });
+
+        // Make user premium
+        app.patch('/users/premium/:email', async (req, res) => {
+            const email = req.params.email;
+            await client.db("matrify").collection("users").updateOne(
+                { email },
+                { $set: { isPremium: true } }
+            );
+            res.send({ message: "User promoted to premium" });
+        });
+        // Search users by name (case-insensitive)
+        app.get('/users/search/:name', async (req, res) => {
+            const name = req.params.name;
+            const users = await client.db("matrify").collection("users")
+                .find({ name: { $regex: name, $options: "i" } })
+                .toArray();
+            res.send(users);
+        });
+        // Get all biodatas with pending premium requests
+        app.get('/premium-requests', async (req, res) => {
+            const biodataCollection = client.db("matrify").collection("biodata");
+            const requests = await biodataCollection.find({ premiumRequest: true, isPremium: { $ne: true } }).toArray();
+            console.log(`Found ${requests.length} premium requests`);
+            res.send(requests);
+        });
+
+        // Approve premium request for a biodata
+        app.patch('/premium-requests/approve/:biodataId', async (req, res) => {
+            const biodataId = Number(req.params.biodataId);
+            const biodataCollection = client.db("matrify").collection("biodata");
+            await biodataCollection.updateOne(
+                { biodataId },
+                { $set: { isPremium: true, premiumRequest: false } }
+            );
+            res.send({ message: "Biodata is now premium" });
+        });
+        app.patch('/biodatas/request-premium/:biodataId', async (req, res) => {
+            const biodataId = Number(req.params.biodataId);
+            const biodataCollection = client.db("matrify").collection("biodata");
+            await biodataCollection.updateOne(
+                { biodataId },
+                { $set: { premiumRequest: true } }
+            );
+            res.send({ message: "Premium request sent" });
+        });
+        // Get all pending contact requests (for admin)
+        app.get('/admin/contact-requests', async (req, res) => {
+            const contactRequestsCollection = client.db("matrify").collection("contactRequests");
+            const biodataCollection = client.db("matrify").collection("biodata");
+
+            // Get all pending requests
+            const requests = await contactRequestsCollection.find({ status: "pending" }).toArray();
+            const biodataIds = requests.map(r => Number(r.biodataId));
+            const biodatas = await biodataCollection.find({ biodataId: { $in: biodataIds } }).toArray();
+
+            // Merge biodata info into each request
+            const merged = requests.map(r => {
+                const biodata = biodatas.find(b => b.biodataId === Number(r.biodataId));
+                return {
+                    ...r,
+                    name: biodata?.name,
+                    contactEmail: biodata?.contactEmail,
+                };
+            });
+            // Approve a contact request
+            app.patch('/admin/contact-requests/approve/:id', async (req, res) => {
+                const id = req.params.id;
+                const contactRequestsCollection = client.db("matrify").collection("contactRequests");
+                await contactRequestsCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { status: "approved" } }
+                );
+                res.send({ message: "Contact request approved" });
+            });
+
+            res.send(merged);
+        });
+        // Get all approved contact requests (for admin)
+        app.get('/admin/contact-requests/approved', async (req, res) => {
+            const contactRequestsCollection = client.db("matrify").collection("contactRequests");
+            const biodataCollection = client.db("matrify").collection("biodata");
+
+            // Get all approved requests
+            const requests = await contactRequestsCollection.find({ status: "approved" }).toArray();
+            const biodataIds = requests.map(r => Number(r.biodataId));
+            const biodatas = await biodataCollection.find({ biodataId: { $in: biodataIds } }).toArray();
+
+            // Merge biodata info into each request
+            const merged = requests.map(r => {
+                const biodata = biodatas.find(b => b.biodataId === Number(r.biodataId));
+                return {
+                    ...r,
+                    name: biodata?.name,
+                    contactEmail: biodata?.contactEmail,
+                };
+            });
+
+            res.send(merged);
+        });
+        // Get all approved premium biodatas
+        app.get('/premium-approved', async (req, res) => {
+            const biodataCollection = client.db("matrify").collection("biodata");
+            const approved = await biodataCollection.find({ isPremium: true }).toArray();
+            res.send(approved);
+        });
 
 
         await client.db("admin").command({ ping: 1 });
@@ -216,16 +351,12 @@ async function run() {
     } finally {
         //await client.close();
     }
-
-
 }
 run().catch(console.dir);
-
 
 app.get('/', (req, res) => {
     res.send('Matrify server is working perfectly!');
 });
-
 
 app.listen(port, () => {
     console.log(`Matrify server is running on port ${port}`);
