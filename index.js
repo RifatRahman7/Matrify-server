@@ -104,7 +104,7 @@ async function run() {
             }
         });
 
-        app.get('/users/:email',verifyFirebase, async (req, res) => {
+        app.get('/users/:email', async (req, res) => {
             const email = req.params.email;
             const user = await usersCollection.findOne({ email });
             if (!user) return res.status(404).send({ message: "User not found" });
@@ -154,7 +154,7 @@ async function run() {
 
         // Get all biodatas for admin
 
-        app.get('/biodatas/:biodataId',verifyFirebase, async (req, res) => {
+        app.get('/biodatas/:biodataId', async (req, res) => {
             const biodataId = Number(req.params.biodataId);
             const biodata = await biodataCollection.findOne({ biodataId });
             if (!biodata) return res.status(404).send({ message: "Biodata not found" });
