@@ -471,6 +471,30 @@ async function run() {
             const stories = await client.db("matrify").collection("successStories").find().toArray();
             res.send(stories);
         });
+        // pagination 
+        // app.get('/biodatas', async (req, res) => {
+        //     const { minAge, maxAge, type, division, page = 1, limit = 6 } = req.query;
+        //     const filter = {};
+
+        //     if (type) filter.biodataType = type;
+        //     if (division) filter.permanentDivision = division;
+        //     if (minAge || maxAge) {
+        //         filter.age = {};
+        //         if (minAge) filter.age.$gte = Number(minAge);
+        //         if (maxAge) filter.age.$lte = Number(maxAge);
+        //         if (Object.keys(filter.age).length === 0) delete filter.age;
+        //     }
+
+        //     const skip = (Number(page) - 1) * Number(limit);
+        //     const total = await client.db("matrify").collection("biodata").countDocuments(filter);
+        //     const biodatas = await client.db("matrify").collection("biodata")
+        //         .find(filter)
+        //         .skip(skip)
+        //         .limit(Number(limit))
+        //         .toArray();
+
+        //     res.send({ biodatas, total });
+        // });
 
 
         await client.db("admin").command({ ping: 1 });
