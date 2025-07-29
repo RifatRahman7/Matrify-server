@@ -62,10 +62,9 @@ async function run() {
         });
 
         app.get('/biodatas', async (req, res) => {
-            console.log("🔍 /biodatas endpoint called");
             try {
                 const { minAge, maxAge, type, division, page = 1, limit = 6 } = req.query;
-                console.log("Query params:", req.query); // Confirm data is sent
+                console.log("Query params:", req.query);
 
                 const filter = {};
                 if (type) filter.biodataType = type;
@@ -82,10 +81,10 @@ async function run() {
                 const biodatas = await cursor.toArray();
                 const total = await biodataCollection.countDocuments(filter);
 
-                console.log(`✅ ${biodatas.length} biodatas found`);
+                console.log(`${biodatas.length} biodatas found`);
                 res.send({ biodatas, total });
             } catch (err) {
-                console.error("❌ Failed to fetch biodatas", err);
+                console.error("Failed to fetch biodatas", err);
                 res.status(500).send({ message: "Failed to fetch biodatas" });
             }
         });
