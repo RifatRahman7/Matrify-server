@@ -62,27 +62,35 @@ async function run() {
         });
 
         app.get('/biodatas', async (req, res) => {
+            console.log("🔍 /biodatas endpoint called");
             try {
-                const { minAge, maxAge, type, division } = req.query;
-                const filter = {};
+                const { minAge, maxAge, type, division, page = 1, limit = 6 } = req.query;
+                console.log("Query params:", req.query); // Confirm data is sent
 
+                const filter = {};
                 if (type) filter.biodataType = type;
                 if (division) filter.permanentDivision = division;
                 if (minAge || maxAge) {
                     filter.age = {};
                     if (minAge) filter.age.$gte = Number(minAge);
                     if (maxAge) filter.age.$lte = Number(maxAge);
-                    if (Object.keys(filter.age).length === 0) delete filter.age;
                 }
 
-                const biodatas = await biodataCollection.find(filter).toArray();
-                res.send(biodatas);
-                console.log(biodatas.length, "biodatas found with filters:", filter);
+                const skip = (parseInt(page) - 1) * parseInt(limit);
+
+                const cursor = biodataCollection.find(filter).skip(skip).limit(parseInt(limit));
+                const biodatas = await cursor.toArray();
+                const total = await biodataCollection.countDocuments(filter);
+
+                console.log(`✅ ${biodatas.length} biodatas found`);
+                res.send({ biodatas, total });
             } catch (err) {
-                console.error("Failed to fetch biodatas", err);
+                console.error("❌ Failed to fetch biodatas", err);
                 res.status(500).send({ message: "Failed to fetch biodatas" });
             }
         });
+
+
 
         // Create or update user on registration/login
         app.post('/users', async (req, res) => {
@@ -471,30 +479,6 @@ async function run() {
             const stories = await client.db("matrify").collection("successStories").find().toArray();
             res.send(stories);
         });
-        // pagination 
-        // app.get('/biodatas', async (req, res) => {
-        //     const { minAge, maxAge, type, division, page = 1, limit = 6 } = req.query;
-        //     const filter = {};
-
-        //     if (type) filter.biodataType = type;
-        //     if (division) filter.permanentDivision = division;
-        //     if (minAge || maxAge) {
-        //         filter.age = {};
-        //         if (minAge) filter.age.$gte = Number(minAge);
-        //         if (maxAge) filter.age.$lte = Number(maxAge);
-        //         if (Object.keys(filter.age).length === 0) delete filter.age;
-        //     }
-
-        //     const skip = (Number(page) - 1) * Number(limit);
-        //     const total = await client.db("matrify").collection("biodata").countDocuments(filter);
-        //     const biodatas = await client.db("matrify").collection("biodata")
-        //         .find(filter)
-        //         .skip(skip)
-        //         .limit(Number(limit))
-        //         .toArray();
-
-        //     res.send({ biodatas, total });
-        // });
 
 
         await client.db("admin").command({ ping: 1 });
